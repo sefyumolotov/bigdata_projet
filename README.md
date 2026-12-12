@@ -23,7 +23,7 @@ moteurs indépendants de Spark (Trino sur les tables Iceberg, DuckDB sur le CSV 
 
 **Reproduction** (dans le terminal du service, namespace du service)
 ```bash
-git clone <url-du-depot> bigdata_project && cd bigdata_project
+git clone https://github.com/sefyumolotov/bigdata_projet.git bigdata_project && cd bigdata_project
 bash src/deploy_k8s.sh        # Postgres (catalogue Iceberg JDBC) + Trino, manifests k8s/
 source src/00_env.sh          # variables : bucket, chemins, mot de passe du catalogue
 bash src/01_ingest.sh         # télécharge le CSV et le dépose dans raw/
