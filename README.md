@@ -1,6 +1,6 @@
 # bigdata_project - Ponctualité des liaisons TGV (Ecosystème Big Data II)
 
-**Auteurs** : EL YACOUBI Youness, MRABET Youssef (Gr03)
+**Auteurs** : EL YACOUBI Youness, MRABET Youssef (Gr01)
 
 **Prérequis** : un service `vscode-pyspark` sur Onyxia (onyxia.adm.adaltas.cloud) avec le rôle Kubernetes
 `admin` sur son namespace ; outils déjà présents dans l'image : Spark 4.1.1, `kubectl`, `mc`, `duckdb`.
