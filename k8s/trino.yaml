@@ -1,0 +1,89 @@
+# Trino mono-noeud (coordinator qui execute aussi les requetes), dimensionne pour le quota.
+# Il lit les memes tables Iceberg que Spark via le catalogue JDBC "lake".
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-config
+data:
+  config.properties: |
+    coordinator=true
+    node-scheduler.include-coordinator=true
+    http-server.http.port=8080
+    discovery.uri=http://localhost:8080
+    query.max-memory=400MB
+    query.max-memory-per-node=400MB
+    memory.heap-headroom-per-node=200MB
+  jvm.config: |
+    -server
+    -Xmx1G
+    -XX:+UseG1GC
+    -XX:G1HeapRegionSize=32M
+    -XX:+ExplicitGCInvokesConcurrent
+    -XX:+ExitOnOutOfMemoryError
+    -XX:-OmitStackTraceInFastThrow
+    -XX:ReservedCodeCacheSize=128M
+    -XX:PerMethodRecompilationCutoff=10000
+    -XX:PerBytecodeRecompilationCutoff=10000
+    -Djdk.attach.allowAttachSelf=true
+    -Djdk.nio.maxCachedBufferSize=2000000
+    -Dfile.encoding=UTF-8
+    -XX:+EnableDynamicAgentLoading
+  lake.properties: |
+    connector.name=iceberg
+    iceberg.catalog.type=jdbc
+    iceberg.jdbc-catalog.catalog-name=lake
+    iceberg.jdbc-catalog.driver-class=org.postgresql.Driver
+    iceberg.jdbc-catalog.connection-url=jdbc:postgresql://iceberg-pg:5432/iceberg
+    iceberg.jdbc-catalog.connection-user=iceberg
+    iceberg.jdbc-catalog.connection-password=${ENV:PG_PASSWORD}
+    iceberg.jdbc-catalog.default-warehouse-dir=${ENV:WAREHOUSE}
+    fs.native-s3.enabled=true
+    s3.endpoint=${ENV:S3_ENDPOINT_URL}
+    s3.region=us-east-1
+    s3.path-style-access=true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino
+spec:
+  selector: {app: trino}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trino
+spec:
+  replicas: 1
+  strategy: {type: Recreate}   # jamais 2 pods Trino en meme temps : le quota ne le permet pas
+  selector:
+    matchLabels: {app: trino}
+  template:
+    metadata:
+      labels: {app: trino}
+    spec:
+      containers:
+        - name: trino
+          image: trinodb/trino:480
+          ports: [{containerPort: 8080}]
+          envFrom: [{secretRef: {name: s3-credentials}}]   # identifiants STS lus par le SDK AWS
+          env:
+            - name: PG_PASSWORD
+              valueFrom: {secretKeyRef: {name: iceberg-pg, key: password}}
+            - name: WAREHOUSE
+              valueFrom: {configMapKeyRef: {name: lake-env, key: WAREHOUSE}}
+          resources:
+            requests: {cpu: 300m, memory: 512Mi}
+            limits: {cpu: 1500m, memory: 1536Mi}
+          readinessProbe:
+            httpGet: {path: /v1/info, port: 8080}
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          volumeMounts:
+            - {name: config, mountPath: /etc/trino/config.properties, subPath: config.properties}
+            - {name: config, mountPath: /etc/trino/jvm.config, subPath: jvm.config}
+            - {name: config, mountPath: /etc/trino/catalog/lake.properties, subPath: lake.properties}
+      volumes:
+        - name: config
+          configMap: {name: trino-config}

@@ -1,0 +1,46 @@
+# Postgres minimal : stocke uniquement les metadonnees du catalogue Iceberg (JDBC catalog).
+# Le mot de passe vient du secret "iceberg-pg" (cree par commande, voir README).
+apiVersion: v1
+kind: Service
+metadata:
+  name: iceberg-pg
+spec:
+  selector: {app: iceberg-pg}
+  ports: [{port: 5432, targetPort: 5432}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: iceberg-pg
+spec:
+  serviceName: iceberg-pg
+  replicas: 1
+  selector:
+    matchLabels: {app: iceberg-pg}
+  template:
+    metadata:
+      labels: {app: iceberg-pg}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports: [{containerPort: 5432}]
+          env:
+            - {name: POSTGRES_DB, value: iceberg}
+            - {name: POSTGRES_USER, value: iceberg}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: iceberg-pg, key: password}}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          resources:   # obligatoire : le quota du namespace refuse les pods sans limites
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 250m, memory: 256Mi}
+          readinessProbe:
+            exec: {command: ["pg_isready", "-U", "iceberg", "-d", "iceberg"]}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}
